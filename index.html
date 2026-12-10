@@ -776,35 +776,55 @@ async function handleCallback() {
    API REQUEST
 ========================================= */
 
+
 async function spotifyRequest(endpoint) {
   let token = await getAccessToken();
 
-  let response = await fetch(API_URL + endpoint, {
-    headers: {
-      Authorization: "Bearer " + token
-    }
-  });
-
-  if (response.status === 401) {
-    token = await refreshAccessToken();
-
-    response = await fetch(API_URL + endpoint, {
+  async function request() {
+    return fetch(API_URL + endpoint, {
       headers: {
         Authorization: "Bearer " + token
       }
     });
   }
 
-  const data = await response.json();
+  let response = await request();
+
+  if (response.status === 401) {
+    token = await refreshAccessToken();
+    response = await request();
+  }
+
+  const contentType =
+    response.headers.get("content-type") || "";
+
+  const responseText = await response.text();
+
+  let data;
+
+  try {
+    data = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    throw new Error(
+      "Spotify returned an unexpected response. HTTP " +
+      response.status
+    );
+  }
 
   if (!response.ok) {
     throw new Error(
-      data.error?.message || "Spotify API request failed."
+      data.error?.message ||
+      "Spotify API error. HTTP " + response.status
     );
+  }
+
+  if (!contentType.includes("application/json")) {
+    throw new Error("Spotify returned an unexpected content type.");
   }
 
   return data;
 }
+
 
 /* =========================================
    SEARCH
